@@ -94,7 +94,7 @@ model_config:
     {{scene_prompt}}
     </scene_prompt>
 
-    收到开始实验的请求后必须先调用 reset_simulation，然后连续调用 step_simulation，直到工具返回 done=true 或明确错误。不要在工具尚未返回成功时自行结束实验。
+    严格遵守 scene_prompt 指定的执行模式。若要求只返回地面控制JSON，不调用任何工具；若要求工具驱动，首次实验先调用 reset_simulation，然后连续调用 step_simulation，直到 done=true 或明确错误；续跑时保留已有状态，不重复reset。
   prompt_type: simple
   retriever_resource:
     enabled: true

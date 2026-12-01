@@ -254,3 +254,27 @@ def test_parameterized_first_step_sets_each_6dof_parameter_separately(
     finally:
         if environment.log_file.exists():
             environment.log_file.unlink()
+
+
+def test_telemetry_uses_one_vector_read(monkeypatch):
+    class VectorEngine:
+        def __init__(self):
+            self.expressions = []
+
+        def eval(self, expression, **kwargs):
+            self.expressions.append(expression)
+            if expression.startswith("exist("):
+                return 1
+            return [[-100, 40, 3, 4, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]]
+
+    engine = VectorEngine()
+    monkeypatch.setattr(
+        "multiflight.simulation.flight_env.get_engine", lambda: engine
+    )
+    environment = FlightEnv()
+    state = environment.get_state()
+    assert len(engine.expressions) == 2
+    assert engine.expressions[1].count(".Data(end)") == 10
+    assert abs(state["altitude"] - 328.084) < 0.001
+    assert state["roll"] == 0.1
+    assert state["yaw_rate"] == 0.6

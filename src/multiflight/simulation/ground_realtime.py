@@ -5,10 +5,21 @@ import os
 import subprocess
 import time
 import uuid
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..settings import PROJECT_ROOT, RUN_DIR
+from ..settings import PROJECT_ROOT, RUN_DIR, MATLAB_EXECUTABLE
+
+
+def worker_executable(executable):
+    # On Windows bin/matlab.exe is a launcher. Track the actual worker so a
+    # startup timeout cannot leave its MATLAB child running after termination.
+    configured = Path(executable)
+    direct = configured.parent / "win64" / "MATLAB.exe"
+    if os.name == "nt" and direct.is_file():
+        return str(direct)
+    return str(configured)
 
 
 class GroundRealtimeAction(BaseModel):
@@ -47,11 +58,14 @@ class GroundRealtimeEnv:
         command = (f"addpath('{quote(PROJECT_ROOT / 'simulink03')}'); "
                    f"ground_realtime_worker('{quote(self.folder)}')")
         self.log = (self.folder / "matlab.log").open("w", encoding="utf-8")
+        temp = self.folder / "temp"
+        temp.mkdir(exist_ok=True)
+        worker_env = {**os.environ, "TEMP": str(temp), "TMP": str(temp)}
         self.worker = subprocess.Popen(
-            [os.getenv("MATLAB_EXECUTABLE", "D:/soft/MATLAB/bin/matlab.exe"), "-batch", command],
-            cwd=str(self.folder), stdout=self.log, stderr=subprocess.STDOUT,
+            [worker_executable(MATLAB_EXECUTABLE), "-batch", command],
+            cwd=str(self.folder), stdout=self.log, stderr=subprocess.STDOUT, env=worker_env,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        self._wait("ready.json")
+        self._wait("ready.json", timeout=180)
         self.state = {"flight_phase": "READY", "time": 0, "speed_kn": 0,
                       "heading_deg": 0, "yaw_rate_deg_s": 0, "wheel_deg": 0,
                       "x_m": 0, "y_m": 0, "roll_deg": 0,
@@ -88,5 +102,7 @@ class GroundRealtimeEnv:
         (self.folder / "stop.flag").write_text("stop", encoding="utf-8")
         if self.worker is not None:
             try: self.worker.wait(timeout=5)
-            except subprocess.TimeoutExpired: self.worker.terminate()
+            except subprocess.TimeoutExpired:
+                self.worker.terminate()
+                self.worker.wait(timeout=10)
         if self.log: self.log.close()

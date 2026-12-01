@@ -8,8 +8,10 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from .db import JobStore
 from .dify_client import DifyClient
@@ -30,8 +32,9 @@ from .services.optimization_service import OptimizationService
 from .services.preparation_service import PreparationError, PreparationService
 from .services.run_service import RunService
 from .services.ground_demo import GroundDemoRequest, GroundDemoService
-from .settings import LOG_LEVEL
+from .settings import FRONTEND_DIR, LOG_LEVEL
 from .simulation import SimulationManager
+from .simulation.manager import SimulationBusyError
 from .trimming import MatlabTrimProvider
 
 
@@ -54,6 +57,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def disable_workbench_asset_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/workbench"):
+        response.headers["Cache-Control"] = (
+            "no-store, no-cache, must-revalidate, max-age=0"
+        )
+        response.headers["Pragma"] = "no-cache"
+    return response
+
 jobs = JobStore()
 scenes = SceneRegistry()
 prompts = PromptStore()
@@ -71,6 +85,7 @@ preparation_service = PreparationService(
     scenes=scenes,
     trimmer=MatlabTrimProvider(),
     execution_lock=execution_lock,
+    ensure_simulation_available=simulator.ensure_available,
 )
 
 run_service = RunService(
@@ -122,6 +137,8 @@ def health() -> dict[str, Any]:
 def reset_simulation() -> dict[str, Any]:
     try:
         return simulator.reset()
+    except SimulationBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -130,6 +147,8 @@ def reset_simulation() -> dict[str, Any]:
 def step_simulation(action: Action) -> dict[str, Any]:
     try:
         return simulator.step(action.model_dump())
+    except SimulationBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -252,6 +271,8 @@ def start_run(request: RunRequest) -> dict[str, Any]:
             request.query,
             preparation,
         )
+    except SimulationBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PreparationError as exc:
@@ -265,7 +286,31 @@ def list_runs(limit: int = 20) -> list[dict[str, Any]]:
 
 @app.get("/api/runs/{run_id}", tags=["runs"])
 def get_run(run_id: str) -> dict[str, Any]:
-    return _get_job(run_id, expected_kind="run")
+    job = _get_job(run_id, expected_kind="run")
+    if job["status"] == "paused" and simulator.status()["active_run_id"] != run_id:
+        # After a backend restart SQLite has the job, but the live model is gone.
+        job = _get_job(run_id, expected_kind="run")
+        if job["status"] == "paused":
+            job.update(status="failed", message="暂停时的仿真状态已丢失，请启动新实验")
+    return job
+
+
+@app.post("/api/runs/{run_id}/continue", status_code=202, tags=["runs"])
+def continue_run(run_id: str) -> dict[str, Any]:
+    _get_job(run_id, expected_kind="run")
+    try:
+        return run_service.continue_run(run_id)
+    except SimulationBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/runs/{run_id}/cancel", tags=["runs"])
+def cancel_paused_run(run_id: str) -> dict[str, Any]:
+    _get_job(run_id, expected_kind="run")
+    try:
+        return run_service.continue_run(run_id, cancel=True)
+    except SimulationBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/runs/{run_id}/report", tags=["runs"])
@@ -335,9 +380,9 @@ def get_session(session_id: str) -> dict[str, Any]:
 @app.post("/api/sessions/{session_id}/reset", tags=["sessions"])
 def reset_session(session_id: str) -> dict[str, Any]:
     session = _get_job(session_id, expected_kind="session")
-    simulator.begin_run(session_id, session["payload"]["scene_id"])
     try:
-        result = simulator.reset()
+        simulator.begin_run(session_id, session["payload"]["scene_id"])
+        result = simulator.reset(session_id=session_id)
         jobs.update(
             session_id,
             status="running",
@@ -345,6 +390,8 @@ def reset_session(session_id: str) -> dict[str, Any]:
             message="调试会话已重置",
         )
         return result
+    except SimulationBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -352,10 +399,8 @@ def reset_session(session_id: str) -> dict[str, Any]:
 @app.post("/api/sessions/{session_id}/step", tags=["sessions"])
 def step_session(session_id: str, action: Action) -> dict[str, Any]:
     _get_job(session_id, expected_kind="session")
-    if simulator.status().get("active_run_id") != session_id:
-        raise HTTPException(status_code=409, detail="Session is not active; reset it first")
     try:
-        result = simulator.step(action.model_dump())
+        result = simulator.step(action.model_dump(), session_id=session_id)
         if result.get("done"):
             jobs.update(
                 session_id,
@@ -364,8 +409,10 @@ def step_session(session_id: str, action: Action) -> dict[str, Any]:
                 message="调试会话完成",
                 result={"final": result, "records": simulator.snapshot()},
             )
-            simulator.finish_run()
+            simulator.finish_run(session_id=session_id)
         return result
+    except SimulationBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -378,4 +425,16 @@ def _get_job(job_id: str, expected_kind: str) -> dict[str, Any]:
     if job["kind"] != expected_kind:
         raise HTTPException(status_code=404, detail=f"Unknown {expected_kind}: {job_id}")
     return job
+
+
+@app.get("/", include_in_schema=False)
+def workbench_redirect() -> RedirectResponse:
+    return RedirectResponse(url="/workbench/")
+
+
+app.mount(
+    "/workbench",
+    StaticFiles(directory=FRONTEND_DIR, html=True),
+    name="workbench",
+)
 

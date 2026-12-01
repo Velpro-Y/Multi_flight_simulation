@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import threading
 import uuid
-from typing import Any
+from typing import Any, Callable, Optional
 
 from ..db import JobStore
 from ..parameter_registry import SCHEMA_VERSION
 from ..scene_registry import SceneRegistry
 from ..schemas import EngineFailureParameters
+from ..simulation.manager import SimulationBusyError
+from ..simulation.matlab_engine import MatlabUnavailableError
 from ..trimming import TrimProvider
 
 
@@ -37,11 +39,13 @@ class PreparationService:
         scenes: SceneRegistry,
         trimmer: TrimProvider,
         execution_lock: threading.Lock,
+        ensure_simulation_available: Optional[Callable[[], None]] = None,
     ) -> None:
         self.jobs = jobs
         self.scenes = scenes
         self.trimmer = trimmer
         self.execution_lock = execution_lock
+        self.ensure_simulation_available = ensure_simulation_available
 
     def prepare(
         self, scene_id: str, parameters: EngineFailureParameters
@@ -81,6 +85,8 @@ class PreparationService:
         )
         try:
             with self.execution_lock:
+                if self.ensure_simulation_available:
+                    self.ensure_simulation_available()
                 trim = self.trimmer.prepare_engine_failure(normalized)
         except Exception as exc:
             self.jobs.update(
@@ -90,12 +96,15 @@ class PreparationService:
                 message="配平失败",
                 error=str(exc),
             )
+            if isinstance(exc, SimulationBusyError):
+                raise PreparationError("SIMULATION_BUSY", str(exc)) from exc
             code = (
                 "TRIM_SERVICE_UNAVAILABLE"
-                if "MATLAB" in str(exc) or "matlab" in str(exc)
+                if isinstance(exc, MatlabUnavailableError)
                 else "TRIM_NOT_CONVERGED"
             )
-            raise PreparationError(code, str(exc)) from exc
+            status_code = 503 if code == "TRIM_SERVICE_UNAVAILABLE" else 409
+            raise PreparationError(code, str(exc), status_code) from exc
 
         result = {
             "preparation_id": preparation_id,

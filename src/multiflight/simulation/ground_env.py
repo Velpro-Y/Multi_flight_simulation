@@ -6,7 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from ..settings import PROJECT_ROOT, RUN_DIR
+from ..settings import PROJECT_ROOT, RUN_DIR, MATLAB_EXECUTABLE
 
 
 class GroundEnv:
@@ -60,7 +60,7 @@ class GroundEnv:
         command = (f"addpath('{quote(PROJECT_ROOT / 'simulink03')}'); "
                    f"run_ground_uturn_demo('{quote(request_path)}','{quote(output_path)}')")
         with (self.folder / f"ground_step{self.sequence}_matlab.log").open("w", encoding="utf-8") as log:
-            subprocess.run([os.getenv("MATLAB_EXECUTABLE", "D:/soft/MATLAB/bin/matlab.exe"), "-batch", command],
+            subprocess.run([MATLAB_EXECUTABLE, "-batch", command],
                            cwd=str(self.folder), stdout=log, stderr=subprocess.STDOUT,
                            check=True, timeout=240)
         sim = json.loads(output_path.read_text(encoding="utf-8"))

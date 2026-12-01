@@ -12,6 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
 RESOURCE_DIR = PROJECT_ROOT / "resources"
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
 SCENE_DIR = RESOURCE_DIR / "scenes"
 PROMPT_DIR = RESOURCE_DIR / "prompts"
 DIFY_DIR = RESOURCE_DIR / "dify"
@@ -102,3 +103,5 @@ ACTION_LIMIT = {
     "throttle": (0.0, 1.0),
 }
 
+
+MATLAB_EXECUTABLE = os.getenv("MATLAB_EXECUTABLE", "D:/Matlab2022a/bin/matlab.exe")

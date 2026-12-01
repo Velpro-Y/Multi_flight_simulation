@@ -60,7 +60,7 @@ for seq=1:40
     requestFile=fullfile(folder,sprintf('request_%03d.json',seq));
     timer=tic;
     while ~exist(requestFile,'file')
-        if exist(fullfile(folder,'stop.flag'),'file') || toc(timer)>180, return; end
+        if exist(fullfile(folder,'stop.flag'),'file') || toc(timer)>2100, return; end
         pause(0.1);
     end
     try

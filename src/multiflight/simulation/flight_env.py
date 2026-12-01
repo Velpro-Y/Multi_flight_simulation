@@ -432,19 +432,10 @@ class FlightEnv:
         if is_exist == 0:
             self.last_altitude = self.initial_altitude
             return default_state
-        ze = float(self.eng.eval("simOut.Ze.Data(end)"))
-
-        u = float(self.eng.eval("simOut.u.Data(end)"))
-        v = float(self.eng.eval("simOut.v.Data(end)"))
-        w = float(self.eng.eval("simOut.w.Data(end)"))
-
-        phi = float(self.eng.eval("simOut.phi.Data(end)"))
-        theta = float(self.eng.eval("simOut.theta.Data(end)"))
-        psi = float(self.eng.eval("simOut.psi.Data(end)"))
-
-        p = float(self.eng.eval("simOut.p.Data(end)"))
-        q = float(self.eng.eval("simOut.q.Data(end)"))
-        r = float(self.eng.eval("simOut.r.Data(end)"))
+        signals = ("Ze", "u", "v", "w", "phi", "theta", "psi", "p", "q", "r")
+        expression = "[" + ", ".join(f"simOut.{name}.Data(end)" for name in signals) + "]"
+        values = self.eng.eval(expression, nargout=1)
+        ze, u, v, w, phi, theta, psi, p, q, r = map(float, values[0])
 
         altitude = -ze * M_TO_FT
 

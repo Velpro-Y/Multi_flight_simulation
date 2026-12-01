@@ -59,7 +59,7 @@
 }
 ```
 
-可能出现的运行状态：`queued`、`running`、`succeeded`、`completed_with_failures`、`failed`。
+可能出现的运行状态：`queued`、`running`、`paused`、`succeeded`、`completed_with_failures`、`failed`、`cancelled`。
 
 ## 3. v0.2.0 参数化接口
 
@@ -247,7 +247,7 @@ GET /api/runs/{run_id}
 
 ### 3.5 场景三参数
 
-场景三至少向前端暴露：
+以下为后续参数化计划，当前场景三使用固定右转工况，不调用配平接口：
 
 - 初始地速
 - 初始横向偏差
@@ -279,4 +279,23 @@ GET /api/runs/{run_id}
 5. 使用 `preparation_id` 调用 `/api/runs`。
 6. 轮询任务并展示当前阶段、进度和最终评价。
 7. 场景二显示“接口保留，刹车模块暂缓”。
-8. 场景三在模型未通过验收前显示“开发中”，不得伪造可运行结果。
+8. 场景三按注册表显示为可运行；直接提交 `{"scene_id":"ground_direction"}`，无需 `preparation_id`，展示固定右转试验能力限制。
+
+## 6. 已集成前端工作台
+
+FastAPI 同一进程提供前端静态资源：
+
+```text
+GET /             → 307 /workbench/
+GET /workbench/   → 参数化仿真实验工作台
+```
+
+工作台直接消费本文档接口，支持动态 Schema 表单、MATLAB 三阶段配平结果、SQLite 任务记录恢复、1–2 秒运行轮询、`/status` 实时状态和七项硬门槛报告。浏览器不保存提示词或 Dify Key。
+
+### 场景三遥测与续跑
+
+`/status.state` 的地面字段为 `heading_deg`、`speed_kn`、`wheel_deg`、`x_m`、`y_m`、`on_ground` 和 `time`，不能按场景一高度/空速字段展示。
+运行结束后读取 `result.final_simulation.state`，不要依赖已释放的 `/status`。
+Dify 一轮返回但未 done 时任务进入 `paused`：`POST /api/runs/{id}/continue` 继续同一次实验，`POST /api/runs/{id}/cancel` 放弃暂停实验。
+暂停期间保留后端和 MATLAB；前端刷新可凭 `run_id` 恢复，不要求场景三具有配平记录。
+`done=true` 表示终止，是否通过以 `evaluation.passed` 和硬门槛为准。

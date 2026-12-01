@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multi Flight Simulation Workbench</title>
+  <meta name="description" content="契约驱动的场景配置、仿真准备、异步运行与评价工作台">
+  <link rel="stylesheet" href="./styles.css?v=20261105-1">
+  <link rel="stylesheet" href="./trim.css?v=20261105-1">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="返回场景选择">
+        <span class="brand-mark">✦</span>
+        <span><b>6DOF</b><small>MULTI-FLIGHT LAB</small></span>
+      </a>
+      <div class="service-status" aria-label="服务状态">
+        <span class="status-pill"><i id="apiDot"></i>API <b id="apiStatus">检测中</b></span>
+        <span class="status-pill"><i id="difyDot"></i>Dify <b id="difyStatus">检测中</b></span>
+        <span class="status-pill"><i id="simDot"></i>Simulink <b id="simStatus">检测中</b></span>
+        <button class="icon-button" id="refreshHealth" title="重新检查服务状态" aria-label="重新检查服务状态">↻</button>
+      </div>
+    </header>
+
+    <aside class="workflow-rail">
+      <p class="rail-label">EXPERIMENT FLOW</p>
+      <nav>
+        <button class="rail-step active" data-view="scene"><span>01</span><b>选择场景</b><small>能力与状态</small></button>
+        <button class="rail-step" data-view="prepare"><span>02</span><b>校验准备</b><small>参数与配平</small></button>
+        <button class="rail-step" data-view="run"><span>03</span><b>运行评价</b><small>进度与报告</small></button>
+      </nav>
+      <div class="rail-principle">
+        <small>调用边界</small>
+        <p>浏览器只访问 FastAPI。Dify Key、提示词、MATLAB Engine 与 Simulink 均由后端管理。</p>
+      </div>
+    </aside>
+
+    <main>
+      <section class="view active" id="sceneView">
+        <div class="page-heading">
+          <div><p class="eyebrow">SCENE REGISTRY</p><h1>选择试验场景</h1></div>
+          <p>场景状态完全来自后端注册表。场景一支持动态配平，场景三支持固定工况地面方向控制。</p>
+        </div>
+
+        <div class="architecture-strip" aria-label="运行架构">
+          <div><small>01</small><b>前端</b><span>选择场景</span></div><i>→</i>
+          <div><small>02</small><b>FastAPI</b><span>校验与编排</span></div><i>→</i>
+          <div><small>03</small><b>Dify Agent</b><span>阶段决策</span></div><i>→</i>
+          <div><small>04</small><b>Simulink</b><span>动力学仿真</span></div><i>→</i>
+          <div><small>05</small><b>Evaluator</b><span>门槛与报告</span></div>
+        </div>
+
+        <div class="scene-grid" id="sceneGrid" aria-live="polite"></div>
+
+        <article class="panel scene-detail" id="sceneDetail">
+          <div class="panel-head"><span>场景规范</span><b id="sceneVersion">—</b></div>
+          <div class="scene-summary">
+            <div><p class="eyebrow" id="sceneId">—</p><h2 id="sceneName">载入中</h2><p id="sceneDescription">正在读取后端场景注册表…</p></div>
+            <button class="primary" id="configureButton" disabled>配置场景一 <span>→</span></button>
+          </div>
+          <div class="phase-track" id="phaseTrack"></div>
+          <div class="capability-warning hidden" id="sceneWarning"></div>
+        </article>
+      </section>
+
+      <section class="view" id="prepareView">
+        <div class="page-heading">
+          <div><p class="eyebrow">VALIDATE & PREPARE</p><h1>参数校验与仿真准备</h1></div>
+          <p>表单由参数 Schema 动态生成；最终范围、关系和模型能力均以后端判定为准。</p>
+        </div>
+
+        <div class="prepare-layout">
+          <article class="panel parameter-panel">
+            <div class="panel-head"><span>场景参数</span><b id="schemaVersion">读取中</b></div>
+            <div class="schema-note" id="schemaNote">正在获取参数能力…</div>
+            <form id="parameterForm"></form>
+            <div class="field-errors hidden" id="fieldErrors"></div>
+            <button class="primary wide" id="prepareButton" disabled>校验参数并准备仿真</button>
+          </article>
+
+          <div class="prepare-side">
+            <article class="panel contract-panel">
+              <div class="panel-head"><span>能力标记</span><b>API CONTRACT</b></div>
+              <ul>
+                <li><i class="supported"></i><div><b>supported</b><span>可编辑，且会真实作用于模型</span></div></li>
+                <li><i class="fixed"></i><div><b>fixed</b><span>展示真实固定值，但不可修改</span></div></li>
+                <li><i class="reserved"></i><div><b>reserved</b><span>契约已预留，当前模型不支持</span></div></li>
+              </ul>
+            </article>
+            <article class="panel prep-result" id="prepResult">
+              <div class="panel-head"><span>准备结果</span><b id="prepStatus">等待提交</b></div>
+              <div class="empty-state" id="prepEmpty">完成校验后，这里会显示 preparation_id、规范化参数与配平证据。</div>
+              <div class="hidden" id="prepContent">
+                <div class="result-id"><small>PREPARATION ID</small><code id="preparationId">—</code></div>
+                <div class="result-grid">
+                  <div><small>配平状态</small><b id="trimConverged">—</b></div>
+                  <div><small>配平组数</small><b id="trimProfileCount">—</b></div>
+                  <div><small>求解方式</small><b id="trimSolver">—</b></div>
+                  <div><small>模型版本</small><b id="trimModelVersion">—</b></div>
+                </div>
+                <div class="trim-profile-grid" id="trimProfiles"></div>
+                <details class="parameter-details"><summary>查看规范化参数</summary><dl id="normalizedParameters"></dl></details>
+                <ul class="warning-list" id="prepWarnings"></ul>
+              </div>
+            </article>
+          </div>
+        </div>
+        <div class="action-bar"><button class="ghost" data-view-target="scene">← 返回场景</button><button class="primary" id="goRunButton" disabled>进入运行控制 <span>→</span></button></div>
+      </section>
+
+      <section class="view" id="runView">
+        <div class="page-heading">
+          <div><p class="eyebrow">ASYNC RUN & EVALUATION</p><h1>运行、监控与评价</h1></div>
+          <p>后端自动选择已管理提示词；前端只保存 preparation_id 和 run_id，并按任务状态轮询。</p>
+        </div>
+
+        <article class="panel run-console">
+          <div class="run-meta">
+            <div><small>场景</small><b id="runScene">—</b></div>
+            <div><small>准备记录</small><code id="runPreparation">—</code></div>
+            <div><small>运行 ID</small><code id="runId">not-started</code></div>
+            <button class="launch" id="startRunButton" disabled><span>▶</span> 启动完整实验</button>
+          </div>
+          <div class="progress-block">
+            <div><span id="jobMessage">等待启动</span><b id="jobStatus">IDLE</b></div>
+            <div class="progress-track"><i id="progressFill"></i></div>
+          </div>
+          <div class="completion-diagnostic hidden" id="completionDiagnostic">
+            <b id="completionCode">—</b><span id="completionReason">—</span>
+          </div>
+        </article>
+
+        <div class="run-layout">
+          <article class="panel telemetry-panel">
+            <div class="panel-head"><span>实时状态</span><b id="liveEvent">STANDBY</b></div>
+            <div class="instrument-row">
+              <div><small id="altitudeLabel">高度</small><strong id="altitudeValue">—</strong><em id="altitudeUnit">ft</em></div>
+              <div><small id="airspeedLabel">空速</small><strong id="airspeedValue">—</strong><em id="airspeedUnit">ft/s</em></div>
+              <div><small id="verticalSpeedLabel">垂直速度</small><strong id="verticalSpeedValue">—</strong><em id="verticalSpeedUnit">ft/s</em></div>
+              <div><small>仿真步</small><strong id="stepValue">0</strong><em>step</em></div>
+            </div>
+            <div class="chart-wrap">
+              <svg id="telemetryChart" viewBox="0 0 800 260" role="img" aria-label="高度和空速曲线">
+                <g id="chartGrid"></g><path id="altitudePath" class="chart-line altitude"></path><path id="airspeedPath" class="chart-line airspeed"></path>
+              </svg>
+              <p id="runModeNote"></p><div class="chart-legend"><span><i class="altitude"></i><b id="chartLabel1">高度</b></span><span><i class="airspeed"></i><b id="chartLabel2">空速</b></span></div>
+            </div>
+          </article>
+
+          <article class="panel trace-panel">
+            <div class="panel-head"><span>任务阶段</span><b>1–2 s 轮询</b></div>
+            <ol id="eventTrace"><li><i></i><div><b>等待启动</b><small>尚未创建异步任务</small></div></li></ol>
+          </article>
+        </div>
+
+        <article class="panel report-panel">
+          <div class="panel-head"><span>自动评价报告</span><b id="reportStatus">未生成</b></div>
+          <div class="empty-state" id="reportEmpty">任务进入终态后展示硬门槛、指标、阶段轨迹和 Dify 摘要。</div>
+          <div class="hidden" id="reportContent">
+            <div class="score-card"><strong id="reportVerdict">—</strong><span id="reportNote">—</span></div>
+            <div class="gate-grid" id="gateGrid"></div>
+            <div class="report-columns">
+              <div><small>阶段轨迹</small><div class="phase-result" id="phaseResult"></div></div>
+              <div><small>关键指标</small><dl id="metricList"></dl></div>
+            </div>
+            <details><summary>Dify 最终摘要</summary><pre id="difyAnswer"></pre></details>
+          </div>
+        </article>
+
+        <div class="action-bar"><button class="ghost" data-view-target="prepare">← 返回准备</button><button class="ghost hidden" id="cancelRun">结束本次实验</button><button class="secondary" id="refreshRun">重新读取运行状态</button></div>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js?v=20261105-1"></script>
+</body>
+</html>

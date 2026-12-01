@@ -11,9 +11,14 @@ from typing import Any, Callable, Optional
 from .flight_env import FlightEnv
 from .ground_env import GroundEnv
 from .ground_realtime import GroundRealtimeEnv
+from .matlab_engine import MatlabUnavailableError, matlab_operation
 
 
 ProgressCallback = Callable[[str, int, dict[str, Any]], None]
+
+
+class SimulationBusyError(RuntimeError):
+    pass
 
 
 class SimulationManager:
@@ -32,6 +37,18 @@ class SimulationManager:
         self._configuration: Optional[dict[str, Any]] = None
         self._records: list[dict[str, Any]] = []
         self._progress_callback: Optional[ProgressCallback] = None
+        self._paused = False
+        self._failure: Optional[str] = None
+
+    def ensure_available(self) -> None:
+        with self._lock:
+            if self._progress_callback is not None:
+                raise SimulationBusyError("已有实验占用仿真器，请先继续或结束该实验")
+
+    def ensure_not_paused(self) -> None:
+        with self._lock:
+            if self._paused:
+                raise SimulationBusyError("已有暂停的实验，请先继续或结束该实验")
 
     def begin_run(
         self,
@@ -41,30 +58,62 @@ class SimulationManager:
         configuration: Optional[dict[str, Any]] = None,
     ) -> None:
         with self._lock:
+            self.ensure_available()
             self._active_run_id = run_id
             self._scene_id = scene_id
             self._configuration = deepcopy(configuration)
             self._env = None
             self._records = []
             self._progress_callback = progress_callback
+            self._paused = False
+            self._failure = None
+
+    def set_paused(self, paused: bool) -> None:
+        with self._lock:
+            self._paused = paused
 
     def ensure_manual_run(self) -> None:
         if self._active_run_id is None:
             self.begin_run(f"manual-{uuid.uuid4().hex[:8]}", "engine_failure")
 
-    def reset(self) -> dict[str, Any]:
+    def raise_if_failed(self) -> None:
         with self._lock:
-            if isinstance(self._env, GroundRealtimeEnv):
-                raise RuntimeError("实时决策模式由后端管理reset，Agent只能返回动作JSON")
+            if self._failure is not None:
+                raise MatlabUnavailableError(self._failure)
+
+    def reset(self, *, session_id: Optional[str] = None) -> dict[str, Any]:
+        with self._lock:
+            if session_id is not None and session_id != self._active_run_id:
+                raise SimulationBusyError("Session is not active; reset it first")
+            if self._paused:
+                raise SimulationBusyError("实验已暂停，请从运行页面继续")
+            if self._progress_callback is not None:
+                self.raise_if_failed()
+            if self._progress_callback is not None and self._records:
+                # A repeated Agent reset must not rewind a managed experiment.
+                return deepcopy(self._records[-1]["result"])
             self.ensure_manual_run()
-            env_type = GroundEnv if self._scene_id == "ground_direction" else FlightEnv
-            if self._scene_id == "ground_direction" and (self._configuration or {}).get("mode") == "realtime":
-                env_type = GroundRealtimeEnv
-            self._env = env_type(
-                run_id=self._active_run_id or "manual",
-                configuration=self._configuration,
-            )
-            result = self._env.reset()
+            try:
+                with matlab_operation():
+                    env_type = FlightEnv
+                    if self._scene_id == "ground_direction":
+                        env_type = GroundRealtimeEnv if (self._configuration or {}).get("mode") == "realtime" else GroundEnv
+                    env = env_type(
+                        run_id=self._active_run_id or "manual",
+                        configuration=self._configuration,
+                    )
+                    try:
+                        result = env.reset()
+                    except Exception:
+                        if hasattr(env, "close"):
+                            env.close()
+                        raise
+            except MatlabUnavailableError as exc:
+                self._failure = str(exc)
+                raise
+            self._env = env
+            self._failure = None
+            self._records.clear()
             self._records.append(
                 {
                     "sequence": 0,
@@ -76,12 +125,28 @@ class SimulationManager:
             self._notify(result)
             return result
 
-    def step(self, action: dict[str, Any]) -> dict[str, Any]:
+    def step(
+        self, action: dict[str, Any], *, session_id: Optional[str] = None
+    ) -> dict[str, Any]:
         with self._lock:
+            if session_id is not None and session_id != self._active_run_id:
+                raise SimulationBusyError("Session is not active; reset it first")
+            if self._paused:
+                raise SimulationBusyError("实验已暂停，请从运行页面继续")
+            self.raise_if_failed()
             if self._env is None:
                 raise RuntimeError("Simulation is not reset. Call /reset first.")
-            state_before = deepcopy(self._env.get_state())
-            result = self._env.step(action)
+            if self._progress_callback is not None and self._records:
+                last_result = self._records[-1]["result"]
+                if last_result.get("done"):
+                    return deepcopy(last_result)
+            state_before = deepcopy(self._records[-1]["result"]["state"])
+            try:
+                with matlab_operation():
+                    result = self._env.step(action)
+            except MatlabUnavailableError as exc:
+                self._failure = str(exc)
+                raise
             record = {
                 "sequence": len(self._records),
                 "timestamp": _utc_now(),
@@ -97,7 +162,7 @@ class SimulationManager:
 
     def status(self) -> dict[str, Any]:
         with self._lock:
-            state = self._env.get_state() if self._env is not None else None
+            state = self._records[-1]["result"].get("state") if self._records else None
             return {
                 "active_run_id": self._active_run_id,
                 "scene_id": self._scene_id,
@@ -106,17 +171,21 @@ class SimulationManager:
                     if self._configuration
                     else None
                 ),
-                "ready": self._env is not None,
+                "ready": self._env is not None and self._failure is None,
+                "error": self._failure,
+                "paused": self._paused,
                 "steps": sum(1 for item in self._records if item["kind"] == "step"),
-                "state": state,
+                "state": deepcopy(state) if self._active_run_id else None,
             }
 
     def snapshot(self) -> list[dict[str, Any]]:
         with self._lock:
             return deepcopy(self._records)
 
-    def finish_run(self) -> None:
+    def finish_run(self, *, session_id: Optional[str] = None) -> None:
         with self._lock:
+            if session_id is not None and session_id != self._active_run_id:
+                return
             if self._env is not None and hasattr(self._env, "close"):
                 self._env.close()
             self._progress_callback = None
@@ -124,6 +193,8 @@ class SimulationManager:
             self._scene_id = None
             self._configuration = None
             self._env = None
+            self._paused = False
+            self._failure = None
 
     def _notify(self, result: dict[str, Any]) -> None:
         if self._progress_callback and self._active_run_id:

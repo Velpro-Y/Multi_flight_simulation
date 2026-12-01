@@ -11,6 +11,8 @@ data/logs/
 data/review/
 data/.review/
 data/*.log
+data/server*.log
+data/matlab-temp/
 data/prompt_registry.json
 simulink/beaver_state.mat
 simulink/slprj/

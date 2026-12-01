@@ -30,6 +30,7 @@ class DifyClient:
         scene_prompt: str,
         query: str,
         user: str,
+        conversation_id: str = "",
     ) -> dict[str, Any]:
         if not self.api_key:
             raise RuntimeError(
@@ -45,12 +46,11 @@ class DifyClient:
             "inputs": {"scene_prompt": scene_prompt},
             "query": query,
             "response_mode": "streaming",
-            "conversation_id": "",
+            "conversation_id": conversation_id,
             "user": user,
         }
         events: list[dict[str, Any]] = []
         answers: list[str] = []
-        conversation_id = ""
         message_id = ""
         timeout = httpx.Timeout(self.timeout_seconds, connect=30.0)
         with httpx.Client(timeout=timeout) as client:
@@ -69,7 +69,7 @@ class DifyClient:
                         continue
                     event = json.loads(raw)
                     events.append(_compact_event(event))
-                    conversation_id = event.get("conversation_id", conversation_id)
+                    conversation_id = event.get("conversation_id") or conversation_id
                     message_id = event.get("message_id", message_id)
                     if event.get("event") in {"message", "agent_message"}:
                         answers.append(event.get("answer", ""))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from .simulation.matlab_engine import get_engine
+from .simulation.matlab_engine import get_engine, matlab_operation
 
 
 class TrimProvider(Protocol):
@@ -15,15 +15,16 @@ class MatlabTrimProvider:
     """Call the project-local MATLAB trim entry point on demand."""
 
     def prepare_engine_failure(self, parameters: dict[str, Any]) -> dict[str, Any]:
-        engine = get_engine()
-        raw = engine.feval(
-            "prepare_engine_failure_trim",
-            float(parameters["initial_altitude_ft"]),
-            float(parameters["initial_airspeed_ft_s"]),
-            float(parameters["engine_failure_altitude_ft"]),
-            float(parameters["go_around_altitude_ft"]),
-            nargout=1,
-        )
+        with matlab_operation():
+            engine = get_engine()
+            raw = engine.feval(
+                "prepare_engine_failure_trim",
+                float(parameters["initial_altitude_ft"]),
+                float(parameters["initial_airspeed_ft_s"]),
+                float(parameters["engine_failure_altitude_ft"]),
+                float(parameters["go_around_altitude_ft"]),
+                nargout=1,
+            )
         result = _to_python(raw)
         if not isinstance(result, dict) or not result.get("converged"):
             message = (

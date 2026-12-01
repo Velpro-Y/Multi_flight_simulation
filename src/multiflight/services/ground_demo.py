@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from ..settings import PROJECT_ROOT, RUN_DIR
+from ..settings import PROJECT_ROOT, RUN_DIR, MATLAB_EXECUTABLE
 
 
 class GroundDemoRequest(BaseModel):
@@ -101,7 +101,7 @@ class GroundDemoService:
                 request_file = folder / "request.json"
                 request_file.write_text(json.dumps(payload), encoding="utf-8")
                 result_file = folder / "simulation.json"
-                matlab = os.getenv("MATLAB_EXECUTABLE", "D:/soft/MATLAB/bin/matlab.exe")
+                matlab = MATLAB_EXECUTABLE
                 script_dir = PROJECT_ROOT / "simulink03"
                 quote = lambda p: str(p).replace("'", "''")
                 command = (f"addpath('{quote(script_dir)}'); "
