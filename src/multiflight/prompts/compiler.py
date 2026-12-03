@@ -82,15 +82,33 @@ class PromptCompiler:
             parameters = GroundCorrectionParameters.model_validate(
                 (runtime_context or {}).get("normalized_parameters", {})
             ).model_dump()
+            hold_time = parameters.pop("stable_hold_time_s")
+            if hold_time != 1:
+                parameters["stable_hold_time_s"] = hold_time
             def render_correction(text):
                 for key, value in parameters.items():
                     text = text.replace("{{" + key + "}}", f"{value:g}" if isinstance(value, (int, float)) else value)
                 return text
-            protected = [("ground_correction_contract", render_correction(self._read("ground_correction_contract.md"))),
+            contract = render_correction(self._read("ground_correction_contract.md"))
+            if hold_time != 1:
+                contract = contract.replace("连续保持至少1秒", f"连续保持至少{hold_time:g}秒")
+            protected = [("ground_correction_contract", contract),
                          ("ground_runtime_parameters", "# 本次纠偏实验参数\n" + "\n".join(
                              f"- {key}: {value:g}" if isinstance(value, (int, float)) else f"- {key}: {value}"
                              for key, value in parameters.items()))]
-            scene_text = self._read("scenes/ground_brake_correction.md")
+            policy_file = "ground_brake_correction_alignment.md" if version in {"0.4.2", "0.4.3"} else "ground_brake_correction.md"
+            if version in {"0.4.4", "0.4.5"}:
+                policy_file = "ground_brake_correction_guided.md"
+            scene_text = self._read(f"scenes/{policy_file}")
+            if version == "0.4.5":
+                scene_text = scene_text.replace("幅值保持在0至0.8", "幅值保持在0至1")
+            if version == "0.4.3":
+                scene_text += (
+                    "\n\n本版在预计横向位置进入±20 ft后以跑道方向0°为参考。"
+                    "以 suggested_brake_side 为本步方向提示：left 仅施加左刹车，"
+                    "right 仅施加右刹车，release 释放两侧。"
+                    "刹车幅值由你结合航向误差和实时状态选择。"
+                )
         blocks = protected + [("scene_policy", scene_text)]
         if addendum.strip():
             blocks.append(("decision_checklist", addendum.strip()))

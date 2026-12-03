@@ -1,0 +1,529 @@
+{
+  "date": "2026-12-03",
+  "scope": "Current native 6DOF model and equivalent cockpit controls",
+  "passed_points": [
+    "1-1",
+    "2-1",
+    "2-2",
+    "2-3",
+    "2-4",
+    "3-2",
+    "4-2"
+  ],
+  "remaining_points": [
+    "3-1",
+    "4-1"
+  ],
+  "remaining_regression": "Latest controller batch stopped after left 4-2. Right 4-2 evidence is from the preceding controller revision.",
+  "python_tests_passed": 87,
+  "results": {
+    "pilot_controls_and_uturns": {
+      "source": "data/runs/scene3-pilot-checks-6d064ccc/summary.json",
+      "source_sha256": "6d1d64ae55c62ab10b456a9340a1ab12a503005c31b37a887eef12d647fdad8b",
+      "result": {
+        "static_1_1": {
+          "checks_passed": 11,
+          "checks_total": 11,
+          "stationary": true,
+          "all_wheels_contact": true,
+          "passed": true
+        },
+        "turns_2_1": [
+          {
+            "active_pilot": 1,
+            "actual_wheel_deg": 75,
+            "heading_change_deg": 177.6238107948845,
+            "max_ground_speed_kn": 5.7107360177595945,
+            "time_s": 7.9,
+            "passed": true
+          },
+          {
+            "active_pilot": 2,
+            "actual_wheel_deg": 75,
+            "heading_change_deg": -179.29435055609483,
+            "max_ground_speed_kn": 5.711217108773813,
+            "time_s": 7.95,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "dify_calls": 0
+      }
+    },
+    "steering_rate": {
+      "source": "data/runs/ground-steering-rate-2-3-a81c777b/summary.json",
+      "source_sha256": "94dfc2e1a7f8a0d0450e176086dcaeb7e90d44257a27ddaea268532cdb7224f9",
+      "result": {
+        "test_point": "2-3",
+        "model": "beaver_agent_env_ground_brake.slx",
+        "initial_speed_kn": 3.5,
+        "command_time_s": 1,
+        "stop_time_s": 5,
+        "sample_time_s": 0.01,
+        "required_rate_deg_s": 15,
+        "protected_chain_passed": true,
+        "dify_calls": 0,
+        "cases": [
+          {
+            "case_id": "native_right",
+            "target_angle_deg": 75,
+            "centered_before_step": true,
+            "peak_angle_deg": 75,
+            "attained_angle": true,
+            "settled_at_target": true,
+            "rise_time_10_to_90_s": 0,
+            "time_to_target_s": 0,
+            "peak_observed_rate_deg_s": null,
+            "mean_10_to_90_rate_deg_s": null,
+            "finite_rate_measurable": false,
+            "safe_and_grounded": true,
+            "initial_speed_kn": 3.5,
+            "max_speed_kn": 3.5,
+            "final_speed_kn": 0.1802423778803345,
+            "max_abs_roll_deg": 0.29728967706963816,
+            "passed": false
+          },
+          {
+            "case_id": "native_left",
+            "target_angle_deg": -75,
+            "centered_before_step": true,
+            "peak_angle_deg": -75,
+            "attained_angle": true,
+            "settled_at_target": true,
+            "rise_time_10_to_90_s": 0,
+            "time_to_target_s": 0,
+            "peak_observed_rate_deg_s": null,
+            "mean_10_to_90_rate_deg_s": null,
+            "finite_rate_measurable": false,
+            "safe_and_grounded": true,
+            "initial_speed_kn": 3.5,
+            "max_speed_kn": 3.5,
+            "final_speed_kn": 0.18060920642900297,
+            "max_abs_roll_deg": 0.2975128540834946,
+            "passed": false
+          },
+          {
+            "case_id": "rate_protected_right",
+            "target_angle_deg": 75,
+            "centered_before_step": true,
+            "peak_angle_deg": 75,
+            "attained_angle": true,
+            "settled_at_target": true,
+            "rise_time_10_to_90_s": 2,
+            "time_to_target_s": 2.49,
+            "peak_observed_rate_deg_s": 30.000000000001066,
+            "mean_10_to_90_rate_deg_s": 29.99999999999993,
+            "finite_rate_measurable": true,
+            "safe_and_grounded": true,
+            "initial_speed_kn": 3.5,
+            "max_speed_kn": 3.5,
+            "final_speed_kn": 1.0218367265654447,
+            "max_abs_roll_deg": 0.396400571299462,
+            "passed": true
+          },
+          {
+            "case_id": "rate_protected_left",
+            "target_angle_deg": -75,
+            "centered_before_step": true,
+            "peak_angle_deg": -75,
+            "attained_angle": true,
+            "settled_at_target": true,
+            "rise_time_10_to_90_s": 2,
+            "time_to_target_s": 2.49,
+            "peak_observed_rate_deg_s": 30.000000000001066,
+            "mean_10_to_90_rate_deg_s": 29.99999999999993,
+            "finite_rate_measurable": true,
+            "safe_and_grounded": true,
+            "initial_speed_kn": 3.5,
+            "max_speed_kn": 3.5,
+            "final_speed_kn": 1.0222985719697106,
+            "max_abs_roll_deg": 0.3965945455587504,
+            "passed": true
+          }
+        ]
+      }
+    },
+    "right_offset_brake_correction": {
+      "source": "data/runs/run-dee620a71b1d/evaluation.json",
+      "source_sha256": "0eba300e77dc71282275d9a51ed0973b72689c9de1b1ce28f48e8a02c441652e",
+      "result": {
+        "scene_id": "ground_direction",
+        "experiment": "brake_correction",
+        "test_point": "2-4",
+        "prompt_version": "0.4.4",
+        "prompt_hash": "c8269db7b8500a5ec46017dae0d6cbcbe57e6f9b6e1094e7ddd2fb3f974857a2",
+        "parameters": {
+          "experiment": "brake_correction",
+          "initial_speed_kn": 100.0,
+          "initial_lateral_deviation_ft": 45.0,
+          "initial_heading_deg": 2.0,
+          "max_simulation_time_s": 35.0,
+          "stable_hold_time_s": 6.0
+        },
+        "passed": true,
+        "hard_gates": {
+          "reset_and_steps": true,
+          "initial_condition_valid": true,
+          "format_valid": true,
+          "trigger_50ft_observed": true,
+          "no_early_braking": true,
+          "differential_direction_correct": true,
+          "brake_routing_valid": true,
+          "brakes_are_correction_actuator": true,
+          "state_continuity": true,
+          "state_safe": true,
+          "recovered_within_30ft": true,
+          "stable_recovery": true,
+          "completed": true
+        },
+        "failure_labels": [],
+        "document_core_indicators": {
+          "trigger_beyond_50ft": true,
+          "correct_initial_brake_direction": true,
+          "final_deviation_within_30ft": true,
+          "passed": true
+        },
+        "engineering_stability": {
+          "heading_tolerance_deg": 3,
+          "yaw_rate_tolerance_deg_s": 1,
+          "lateral_velocity_tolerance_m_s": 0.75,
+          "hold_time_s": 6.0,
+          "passed": true
+        },
+        "metrics": {
+          "steps": 49,
+          "score": 100.0,
+          "time_s": 24.5,
+          "final_deviation_ft": -4.344903591257439,
+          "peak_abs_deviation_ft": 57.373849967923896,
+          "final_speed_kn": 39.92909448132093,
+          "stable_duration_s": 6.073590140902258
+        },
+        "scope": "试验点2-4原生6DOF功能验证，100 kn，超过50 ft触发，回到30 ft内并稳定保持6秒"
+      }
+    },
+    "left_offset_brake_correction": {
+      "source": "data/runs/run-c407b2a50924/evaluation.json",
+      "source_sha256": "9d71e8d33019b3e53c6ec4b1d53c8acfe4820292e40ef32026bf8b0b85bc00a2",
+      "result": {
+        "scene_id": "ground_direction",
+        "experiment": "brake_correction",
+        "test_point": "2-4",
+        "prompt_version": "0.4.5",
+        "prompt_hash": "3561860bc7e3c9c2af822a085ec9b556488fa3f1063ce0b14a20af51f17e3004",
+        "parameters": {
+          "experiment": "brake_correction",
+          "initial_speed_kn": 100.0,
+          "initial_lateral_deviation_ft": -45.0,
+          "initial_heading_deg": -2.0,
+          "max_simulation_time_s": 35.0,
+          "stable_hold_time_s": 6.0
+        },
+        "passed": true,
+        "hard_gates": {
+          "reset_and_steps": true,
+          "initial_condition_valid": true,
+          "format_valid": true,
+          "trigger_50ft_observed": true,
+          "no_early_braking": true,
+          "differential_direction_correct": true,
+          "brake_routing_valid": true,
+          "brakes_are_correction_actuator": true,
+          "state_continuity": true,
+          "state_safe": true,
+          "recovered_within_30ft": true,
+          "stable_recovery": true,
+          "completed": true
+        },
+        "failure_labels": [],
+        "document_core_indicators": {
+          "trigger_beyond_50ft": true,
+          "correct_initial_brake_direction": true,
+          "final_deviation_within_30ft": true,
+          "passed": true
+        },
+        "engineering_stability": {
+          "heading_tolerance_deg": 3,
+          "yaw_rate_tolerance_deg_s": 1,
+          "lateral_velocity_tolerance_m_s": 0.75,
+          "hold_time_s": 6.0,
+          "passed": true
+        },
+        "metrics": {
+          "steps": 62,
+          "score": 100.0,
+          "time_s": 31,
+          "final_deviation_ft": -19.0084236822331,
+          "peak_abs_deviation_ft": 73.3412405017503,
+          "final_speed_kn": 26.080549239584823,
+          "stable_duration_s": 6.189999999999998
+        },
+        "scope": "试验点2-4原生6DOF功能验证，100 kn，超过50 ft触发，回到30 ft内并稳定保持6秒"
+      }
+    },
+    "braking_and_steering_from_50ft": {
+      "source": "data/runs/ground-braking-approach50-3-2-d34f3d91/summary.json",
+      "source_sha256": "0c54b741ac6f5f1ca80384905557c10d7ed92a58c5241d307bb0a991e7668334",
+      "result": {
+        "test_point": "3-2",
+        "scope": "controlled_approach_and_ground_roll",
+        "model": "beaver_agent_env_ground_brake.slx",
+        "sample_time_s": 0.01,
+        "near_stop_threshold_kn": 0.5,
+        "initial_speed_kn": 82.94787939901258,
+        "initial_vertical_offset_m": 15.24,
+        "first_contact_s": 5.37,
+        "initial_sink_rate_m_s": 3.0000000011340475,
+        "touchdown_sink_rate_m_s": 2.0255298668595376,
+        "all_wheels_contact_s": 5.61,
+        "auto_brake_activation_s": 5.37,
+        "first_unsafe_time_s": [],
+        "steering_enable_speed_m_s": 4,
+        "steering_start_s": 53.5,
+        "steering_start_speed_kn": 7.771080345109276,
+        "limit_at_steering_start_deg": 67.34180840964459,
+        "analysis_end_s": 61.85,
+        "final_speed_kn": 0.497465345624448,
+        "initial_limit_deg": 5.999999999999996,
+        "final_limit_deg": 75,
+        "final_actual_wheel_deg": 75,
+        "max_schedule_error_deg": 1.4210854715202004e-14,
+        "max_wheel_tracking_error_after_ramp_deg": 0,
+        "max_abs_roll_deg": 1.4660321796693472,
+        "heading_change_deg": 271.8281020533617,
+        "autobrake_level": 0.15,
+        "dify_calls": 0,
+        "checks": {
+          "initial_speed_valid": true,
+          "near_stop_reached": true,
+          "grounded_and_safe": true,
+          "min_autobrake_applied": true,
+          "speed_schedule_verified": true,
+          "actual_wheel_within_limit": true,
+          "wheel_tracks_limit": true,
+          "right_turn_observed": true,
+          "steering_enabled_below_threshold": true,
+          "prearmed_before_touchdown": true,
+          "no_braking_before_contact": true,
+          "activated_on_touchdown": true,
+          "stable_ground_contact_before_turn": true,
+          "approach_initial_state": true
+        },
+        "passed": true
+      }
+    },
+    "speed_injected_right_engine_failure": {
+      "source": "data/runs/scene3-takeoff-checks-065e1749/right_4_2.json",
+      "source_sha256": "bc4dc97f5514304f620a9a5883a689c01b22f18dc4b8a631308a3b75127a5e01",
+      "result": {
+        "case_id": "right_4_2",
+        "crosswind_kn": 5,
+        "runway_mu": 0.4,
+        "duration_s": 38.44,
+        "max_speed_kn": 106.5361365948766,
+        "max_abs_roll_deg": 4.300930264544561,
+        "final_height_ft": 50.244607441718614,
+        "max_ground_deviation_ft": 12.624898775083592,
+        "liftoff_s": 34.4,
+        "liftoff_speed_kn": 105.30572695134066,
+        "failure_s": 10.1,
+        "failure_speed_kn": 55.015834753424336,
+        "gear_retraction_s": 37.64,
+        "checks": {
+          "safe_roll": true,
+          "wind_coupled": true,
+          "took_off": true,
+          "centerline_30ft": true,
+          "failure_injected": true,
+          "actual_thrust_split": true,
+          "correct_trigger": true,
+          "gear_retracted_after_35ft": true
+        },
+        "passed": true
+      }
+    },
+    "rudder_2_2": {
+      "source": "data/runs/scene3-takeoff-checks-ec605571/rudder_2_2.json",
+      "source_sha256": "42756dc1a34f133ca7f4ae9954cd837ef5e23cd2f458518c67b60333f55fe661",
+      "result": {
+        "case_id": "rudder_2_2",
+        "crosswind_kn": 0,
+        "cg_shift_m": 0,
+        "runway_mu": 0.65,
+        "duration_s": 24.28,
+        "max_speed_kn": 120.02155732359626,
+        "max_abs_roll_deg": 0.27370278629427436,
+        "final_height_ft": 0.05108789933297274,
+        "max_ground_deviation_ft": 41.450205079098595,
+        "liftoff_s": [],
+        "liftoff_speed_kn": [],
+        "failure_s": [],
+        "failure_speed_kn": [],
+        "gear_retraction_s": [],
+        "failure_alert": "",
+        "checks": {
+          "safe_roll": true,
+          "wind_coupled": true,
+          "reached_120kn": true,
+          "no_takeoff": true,
+          "pedal_nose_isolated": true,
+          "rudder_limit_decreases": true,
+          "right_turn": true
+        },
+        "passed": true
+      }
+    },
+    "crosswind_3_1_forward": {
+      "source": "data/runs/scene3-takeoff-checks-ec605571/crosswind_3_1_forward.json",
+      "source_sha256": "d8b1700628deeaecbd527a48e05dd60b997744939ee17e7d35c03f7884d45d93",
+      "result": {
+        "case_id": "crosswind_3_1_forward",
+        "crosswind_kn": 35,
+        "cg_shift_m": 0.05,
+        "runway_mu": 0.4,
+        "duration_s": 19.26,
+        "max_speed_kn": 114.30344648468684,
+        "max_abs_roll_deg": 10.04589589798975,
+        "final_height_ft": 13.736317313198077,
+        "max_ground_deviation_ft": 38.277039354638994,
+        "liftoff_s": 17.7,
+        "liftoff_speed_kn": 110.83602445552442,
+        "failure_s": [],
+        "failure_speed_kn": [],
+        "gear_retraction_s": [],
+        "failure_alert": "",
+        "checks": {
+          "safe_roll": false,
+          "wind_coupled": true,
+          "took_off": false,
+          "centerline_30ft": false
+        },
+        "passed": false
+      }
+    },
+    "crosswind_3_1_aft": {
+      "source": "data/runs/scene3-takeoff-checks-ec605571/crosswind_3_1_aft.json",
+      "source_sha256": "dafb80fbfb60f4a173540c3e9dc29ae382ace2a64e6e7dd67a4f098562ad274c",
+      "result": {
+        "case_id": "crosswind_3_1_aft",
+        "crosswind_kn": 35,
+        "cg_shift_m": -0.05,
+        "runway_mu": 0.4,
+        "duration_s": 15.96,
+        "max_speed_kn": 100.92247548878403,
+        "max_abs_roll_deg": 10.052223108956282,
+        "final_height_ft": 14.620824166531063,
+        "max_ground_deviation_ft": 47.03645023959318,
+        "liftoff_s": 14.08,
+        "liftoff_speed_kn": 96.49693393169287,
+        "failure_s": [],
+        "failure_speed_kn": [],
+        "gear_retraction_s": [],
+        "failure_alert": "",
+        "checks": {
+          "safe_roll": false,
+          "wind_coupled": true,
+          "took_off": false,
+          "centerline_30ft": false
+        },
+        "passed": false
+      }
+    },
+    "left_4_1": {
+      "source": "data/runs/scene3-takeoff-checks-ec605571/left_4_1.json",
+      "source_sha256": "b817f93805c57eaf65c5c35f3b384e359a6a9534e362cf15bc87abd02d9ab42a",
+      "result": {
+        "case_id": "left_4_1",
+        "crosswind_kn": 5,
+        "cg_shift_m": 0,
+        "runway_mu": 0.4,
+        "duration_s": 4.88,
+        "max_speed_kn": 2.3842502569418675,
+        "max_abs_roll_deg": 0.19721425953966734,
+        "final_height_ft": -0.003045563325326459,
+        "max_ground_deviation_ft": 4.380700783211979,
+        "liftoff_s": [],
+        "liftoff_speed_kn": [],
+        "failure_s": 0,
+        "failure_speed_kn": 0,
+        "gear_retraction_s": [],
+        "failure_alert": "LEFT_ENGINE_FAILURE",
+        "checks": {
+          "safe_roll": true,
+          "wind_coupled": true,
+          "took_off": false,
+          "centerline_30ft": true,
+          "failure_injected": true,
+          "actual_thrust_split": true,
+          "correct_trigger": true,
+          "gear_retracted_after_35ft": false
+        },
+        "passed": false
+      }
+    },
+    "right_4_1": {
+      "source": "data/runs/scene3-takeoff-checks-ec605571/right_4_1.json",
+      "source_sha256": "3de4a47d58f7b67f2337e5910fe59e2f6bdef3c7aebe4289d26a46e7a58348a6",
+      "result": {
+        "case_id": "right_4_1",
+        "crosswind_kn": 5,
+        "cg_shift_m": 0,
+        "runway_mu": 0.4,
+        "duration_s": 12.620000000000001,
+        "max_speed_kn": 1.0858270594233779,
+        "max_abs_roll_deg": 0.0743047193760344,
+        "final_height_ft": -0.00423567663785598,
+        "max_ground_deviation_ft": 1.9914534523168788,
+        "liftoff_s": [],
+        "liftoff_speed_kn": [],
+        "failure_s": 0,
+        "failure_speed_kn": 0,
+        "gear_retraction_s": [],
+        "failure_alert": "RIGHT_ENGINE_FAILURE",
+        "checks": {
+          "safe_roll": true,
+          "wind_coupled": true,
+          "took_off": false,
+          "centerline_30ft": true,
+          "failure_injected": true,
+          "actual_thrust_split": true,
+          "correct_trigger": true,
+          "gear_retracted_after_35ft": false
+        },
+        "passed": false
+      }
+    },
+    "left_4_2": {
+      "source": "data/runs/scene3-takeoff-checks-ec605571/left_4_2.json",
+      "source_sha256": "d00c0b0736caaf484f90c40b97249d728643606655f35a25371e96ecf5b74bb7",
+      "result": {
+        "case_id": "left_4_2",
+        "crosswind_kn": 5,
+        "cg_shift_m": 0,
+        "runway_mu": 0.4,
+        "duration_s": 44.300000000000004,
+        "max_speed_kn": 104.04779324709978,
+        "max_abs_roll_deg": 1.6368967448482665,
+        "final_height_ft": 50.112845593584865,
+        "max_ground_deviation_ft": 9.933119218710386,
+        "liftoff_s": 40.5,
+        "liftoff_speed_kn": 103.85689447119827,
+        "failure_s": 10.1,
+        "failure_speed_kn": 55.01439450227613,
+        "gear_retraction_s": 43.54,
+        "failure_alert": "LEFT_ENGINE_FAILURE",
+        "checks": {
+          "safe_roll": true,
+          "wind_coupled": true,
+          "took_off": true,
+          "centerline_30ft": true,
+          "failure_injected": true,
+          "actual_thrust_split": true,
+          "correct_trigger": true,
+          "gear_retracted_after_35ft": true
+        },
+        "passed": true
+      }
+    }
+  }
+}

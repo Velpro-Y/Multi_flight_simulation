@@ -2,6 +2,42 @@
   "ground_direction": {
     "published": "0.2.0",
     "versions": {
+      "0.4.5": {
+        "version": "0.4.5",
+        "status": "candidate",
+        "name": "ground_correction_left_capture_guidance",
+        "description": "左偏触发时增加参考航向上限和前视时长，允许较大的右刹车指令",
+        "addendum": "",
+        "created_from": "0.4.4",
+        "regression_report": null
+      },
+      "0.4.4": {
+        "version": "0.4.4",
+        "status": "candidate",
+        "name": "ground_correction_guided_magnitude",
+        "description": "固定触发侧参考位置，逐步提供刹车侧和幅值建议",
+        "addendum": "",
+        "created_from": "0.4.3",
+        "regression_report": null
+      },
+      "0.4.3": {
+        "version": "0.4.3",
+        "status": "candidate",
+        "name": "ground_correction_continuous_alignment",
+        "description": "连续参考航向及刹车方向提示，避免跨中线后参考航向突变，待手动复验",
+        "addendum": "",
+        "created_from": "0.4.2",
+        "regression_report": null
+      },
+      "0.4.2": {
+        "version": "0.4.2",
+        "status": "candidate",
+        "name": "ground_correction_alignment",
+        "description": "提供实时参考航向和预计航向误差，由Dify选择刹车方向与力度，待手动复验",
+        "addendum": "",
+        "created_from": "0.4.0",
+        "regression_report": null
+      },
       "0.4.1": {
         "version": "0.4.1",
         "status": "candidate",

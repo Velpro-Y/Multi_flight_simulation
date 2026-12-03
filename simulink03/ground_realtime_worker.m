@@ -6,7 +6,8 @@ config=struct('initial_speed_kn',0,'target_nose_wheel_deg',75, ...
     'target_heading_change_deg',177,'max_simulation_time_s',20);
 if correctionProtocol
     config=struct('experiment','brake_correction','initial_speed_kn',100, ...
-        'initial_lateral_deviation_ft',45,'initial_heading_deg',2,'max_simulation_time_s',20);
+        'initial_lateral_deviation_ft',45,'initial_heading_deg',2,'max_simulation_time_s',20, ...
+        'stable_hold_time_s',1,'observe_full_horizon',false);
 end
 configFile=fullfile(folder,'configuration.json');
 if exist(configFile,'file')
@@ -27,7 +28,13 @@ assert(config.initial_speed_kn>=0 && config.initial_speed_kn<=5);
 assert(config.target_nose_wheel_deg>=20 && config.target_nose_wheel_deg<=75);
 assert(config.target_heading_change_deg>=150 && config.target_heading_change_deg<=180);
 end
-assert(config.max_simulation_time_s>=5 && config.max_simulation_time_s<=20);
+if correctionProtocol
+    assert(config.max_simulation_time_s>=5 && config.max_simulation_time_s<=40);
+    assert(config.stable_hold_time_s>=1 && config.stable_hold_time_s<=10 && ...
+        config.stable_hold_time_s<config.max_simulation_time_s);
+else
+    assert(config.max_simulation_time_s>=5 && config.max_simulation_time_s<=20);
+end
 model='beaver_agent_env_ground_static_preserved';
 if brakeProtocol, model='beaver_agent_env_ground_brake'; end
 load_system(fullfile(fileparts(mfilename('fullpath')),[model '.slx']));
@@ -65,24 +72,9 @@ p=get_param([model '/NoseWheelSteerCommand'],'PortHandles');
 line=get_param(p.Outport,'Line'); dst=get_param(line,'DstPortHandle');
 delete_line(line); delete_block([model '/NoseWheelSteerCommand']);
 add_block('simulink/Sources/Constant',[model '/RtWheelCommand'],'Value','RtNose');
-% Discrete actuator rate protection avoids a continuous Rate Limiter solver
-% stall when an operating point is resumed with a new steering command.
-add_block('simulink/Sources/Clock',[model '/RtClock']);
-add_block('simulink/Discrete/Zero-Order Hold',[model '/RtClockSample'],'SampleTime','0.01');
-add_block('simulink/Signal Routing/Mux',[model '/RtRateInput'],'Inputs','2');
-add_block('simulink/User-Defined Functions/MATLAB Function',[model '/RtWheelRate']);
-chart=find(sfroot,'-isa','Stateflow.EMChart','Path',[model '/RtWheelRate']);
-chart.Script=sprintf(['function angle=rate(u)\npersistent value lastTime\n' ...
-    'if isempty(value), value=0; lastTime=-1; end\n' ...
-    'if u(2)>lastTime+1e-9\n' ...
-    'limit=30*pi/180*0.01; value=value+min(limit,max(-limit,u(1)-value)); lastTime=u(2);\n' ...
-    'end\nangle=value;\nend\n']);
-add_line(model,'RtClock/1','RtClockSample/1');
-add_line(model,'RtClockSample/1','RtRateInput/2');
-add_line(model,'RtWheelCommand/1','RtRateInput/1');
-add_line(model,'RtRateInput/1','RtWheelRate/1');
-rp=get_param([model '/RtWheelRate'],'PortHandles');
-for k=1:numel(dst), add_line(model,rp.Outport,dst(k),'autorouting','on'); end
+requestPort=get_param([model '/RtWheelCommand'],'PortHandles');
+rateOutput=add_ground_steering_rate_protection(model,requestPort.Outport(1));
+for k=1:numel(dst), add_line(model,rateOutput,dst(k),'autorouting','on'); end
 wp=[model '/GroundContactTireSteering/ThreePointGroundDynamics/NoseGear/WheelKinematics'];
 ph=get_param([wp '/WheelCos'],'PortHandles'); src=get_param(get_param(ph.Inport,'Line'),'SrcPortHandle');
 add_block('simulink/Sinks/To Workspace',[wp '/rtActualWheel'], ...
@@ -105,6 +97,11 @@ add_line(model,'RtWatch/1','RtWatchSample/1'); add_line(model,'RtWatchSample/1',
 add_line(model,'RtStopCondition/1','RtStop/1');
 set_param(model,'SaveOutput','off','SaveFinalState','on','FinalStateName','xFinal', ...
     'SaveCompleteFinalSimState','on');
+if correctionProtocol
+    % Keep the workspace signals used by this worker. Fast Restart cannot
+    % use the model's separate Dataset file logging.
+    set_param(model,'LoggingToFile','off');
+end
 set_param(model,'FastRestart','on');
 writeJson(fullfile(folder,'ready.json'),struct('ready',true,'parameters',config));
 time=0; checkpoint=[];
@@ -162,7 +159,7 @@ for seq=1:ceil(config.max_simulation_time_s/0.5)
                 if stable, stableDuration=stableDuration+dt; else, stableDuration=0; end
             end
             safe=safe && max(abs(y))<60 && max(abs(psi))<deg2rad(20);
-            complete=safe && stableDuration>=1;
+            complete=safe && stableDuration>=config.stable_hold_time_s && ~config.observe_full_horizon;
         else
             complete=safe && rad2deg(psi(end))>=config.target_heading_change_deg && reverse;
         end

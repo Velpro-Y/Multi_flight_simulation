@@ -18,6 +18,7 @@ from ..scene_registry import SceneRegistry
 from ..schemas import GroundDirectionParameters, GroundCorrectionParameters
 from ..settings import RUN_DIR
 from ..simulation import SimulationManager
+from ..simulation.correction_guidance import correction_guidance
 from ..simulation.ground_realtime import GroundRealtimeAction, GroundBrakeAction, GroundCorrectionAction
 
 
@@ -168,12 +169,50 @@ class RunService:
                 (folder / "compiled_prompt.md").write_text(artifact.text, encoding="utf-8")
                 result = self.simulator.reset()
                 decisions = []
+                capture_side = 0
                 replay_path = (preparation or {}).get("replay_decisions_file")
                 replay = json.loads(Path(replay_path).read_text(encoding="utf-8")) if replay_path else []
                 try:
                     for index in range(math.ceil(parameters["max_simulation_time_s"] / 0.5)):
                         observation = {k: round(v, 4) if isinstance(v, float) else v
                                        for k, v in result["state"].items()}
+                        if correction_protocol and version in {"0.4.2", "0.4.3"}:
+                            # Turn the reference controller's feedback terms into observations.
+                            # Only the action returned by Dify is applied to the model.
+                            state = result["state"]
+                            deviation = state["lateral_deviation_ft"]
+                            predicted_deviation = deviation + 2 * state["lateral_velocity_m_s"] / 0.3048
+                            if version == "0.4.3":
+                                # Aim parallel to the runway when the predicted
+                                # position lies inside the capture band.
+                                capture_offset = max(-20, min(20, predicted_deviation))
+                            else:
+                                capture_offset = 15 if deviation > 0 else -15
+                            target_heading = max(-6, min(6, -0.3 * (predicted_deviation - capture_offset)))
+                            projected_heading = state["heading_deg"] + (0.4 / 0.12) * state["yaw_rate_deg_s"]
+                            observation["reference_heading_deg"] = round(target_heading, 4)
+                            heading_error = round(projected_heading - target_heading, 4)
+                            observation["projected_heading_error_deg"] = heading_error
+                            if version == "0.4.3":
+                                side = "release"
+                                if state["correction_triggered"]:
+                                    if heading_error > 0.15:
+                                        side = "left"
+                                    elif heading_error < -0.15:
+                                        side = "right"
+                                observation["suggested_brake_side"] = side
+                        if correction_protocol and version in {"0.4.4", "0.4.5"}:
+                            state = result["state"]
+                            if state["correction_triggered"] and not capture_side:
+                                capture_side = 1 if state["lateral_deviation_ft"] >= 0 else -1
+                            if version == "0.4.5" and capture_side < 0:
+                                guidance = correction_guidance(
+                                    state, capture_side, max_brake=1.0, max_heading_deg=10,
+                                    lookahead_s=6,
+                                )
+                            else:
+                                guidance = correction_guidance(state, capture_side)
+                            observation.update(guidance)
                         if index < len(replay):
                             saved = replay[index]
                             for key in ("time", "speed_kn", "heading_deg", "wheel_deg", "x_m", "y_m"):
@@ -192,7 +231,8 @@ class RunService:
                         (folder / f"dify_response_{index+1:03d}.json").write_text(_json(decision), encoding="utf-8")
                         action_type = GroundCorrectionAction if correction_protocol else GroundBrakeAction if brake_protocol else GroundRealtimeAction
                         action = _parse_realtime_action(decision["answer"], action_type)
-                        decisions.append({"index": index+1, "state": result["state"], "dify": decision,
+                        decisions.append({"index": index+1, "state": result["state"], "observation": observation,
+                                          "dify": decision,
                                           "action": action.model_dump(),
                                           "source": "reused_dify_after_state_match" if index < len(replay) else "live_dify"})
                         result = self.simulator.step(action.model_dump())

@@ -51,7 +51,14 @@ class GroundCorrectionParameters(BaseModel):
     initial_speed_kn: float = Field(default=100, ge=100, le=100)
     initial_lateral_deviation_ft: float = Field(default=45, ge=-80, le=80)
     initial_heading_deg: float = Field(default=2, ge=-5, le=5)
-    max_simulation_time_s: float = Field(default=20, ge=5, le=20)
+    max_simulation_time_s: float = Field(default=20, ge=5, le=40)
+    stable_hold_time_s: float = Field(default=1, ge=1, le=10)
+
+    @model_validator(mode="after")
+    def validate_hold_time(self):
+        if self.stable_hold_time_s >= self.max_simulation_time_s:
+            raise ValueError("稳定保持时间必须小于最长仿真时间")
+        return self
 
 
 class RunRequest(BaseModel):

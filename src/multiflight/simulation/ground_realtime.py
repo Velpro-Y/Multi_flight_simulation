@@ -50,6 +50,7 @@ class GroundRealtimeEnv:
     def __init__(self, run_id, configuration=None):
         self.correction_protocol = bool((configuration or {}).get("correction_protocol"))
         self.brake_protocol = self.correction_protocol or bool((configuration or {}).get("brake_protocol"))
+        self.observe_full_horizon = self.correction_protocol and bool((configuration or {}).get("observe_full_horizon"))
         parameter_type = GroundCorrectionParameters if self.correction_protocol else GroundDirectionParameters
         self.parameters = parameter_type.model_validate(
             (configuration or {}).get("normalized_parameters", {})
@@ -79,8 +80,11 @@ class GroundRealtimeEnv:
         return response
 
     def reset(self):
+        worker_config = self.parameters.model_dump()
+        if self.observe_full_horizon:
+            worker_config["observe_full_horizon"] = True
         (self.folder / "configuration.json").write_text(
-            self.parameters.model_dump_json(), encoding="utf-8"
+            json.dumps(worker_config), encoding="utf-8"
         )
         quote = lambda p: str(p).replace("'", "''")
         protocol = ", 'correction'" if self.correction_protocol else ", 'brake'" if self.brake_protocol else ""

@@ -48,15 +48,16 @@ def test_correction_schema_prompt_and_candidate_do_not_replace_published_turn(tm
     monkeypatch.setattr(api.run_service,"start",lambda *a,**kw:captured.append(kw) or {"id":"test"})
     with TestClient(api.app) as c:
         meta=c.get("/api/scenarios/ground_direction/parameters?experiment=brake_correction").json()
-        assert meta["supported_prompt_versions"]==["0.4.0","0.4.1"]
+        assert meta["supported_prompt_versions"]==["0.4.0","0.4.1","0.4.2","0.4.3","0.4.4","0.4.5"]
         assert meta["parameter_defaults"]==P
         assert c.post("/api/runs",json={"scene_id":"ground_direction","prompt_version":"0.4.0","parameters":P}).status_code==202
         assert captured[-1]["parameters"]==P
-        assert "0.4.0" in c.get("/api/ground-direction/action-schemas").json()
+        assert "0.4.5" in c.get("/api/ground-direction/action-schemas").json()
     assert isinstance(RunRequest(scene_id="ground_direction",parameters=P).parameters,GroundCorrectionParameters)
     store=PromptStore(tmp_path/"registry.json")
     assert store.get("ground_direction")["version"]=="0.2.0"
     assert store.get("ground_direction","0.4.0")["status"]=="candidate"
+    assert store.get("ground_direction","0.4.5")["status"]=="candidate"
     prompt=PromptCompiler().compile(SceneRegistry().get("ground_direction"),"0.4.0",runtime_context={"normalized_parameters":P})
     assert "{{" not in prompt.text and "50ft" in prompt.text and "30ft" in prompt.text
     assert "target_heading_change_deg" not in prompt.text
@@ -116,9 +117,22 @@ def test_evaluator_rejects_incomplete_or_spurious_recovery(fault,gate):
         assert result["passed"] is False
 
 
-def test_full_correction_run_uses_own_contract_action_and_evaluator(tmp_path,monkeypatch):
+@pytest.mark.parametrize("version", ["0.4.0", "0.4.2", "0.4.3", "0.4.4", "0.4.5"])
+def test_full_correction_run_uses_own_contract_action_and_evaluator(tmp_path,monkeypatch,version):
     monkeypatch.setattr("multiflight.services.run_service.RUN_DIR",tmp_path)
     fixture=fixture_records();calls=[]
+    if version in {"0.4.2", "0.4.3", "0.4.4", "0.4.5"}:
+        for record in fixture:
+            record["result"]["state"].update(
+                lateral_deviation_ft=45, lateral_velocity_m_s=0, heading_deg=2, yaw_rate_deg_s=0,
+                correction_triggered=False,
+            )
+    if version in {"0.4.3", "0.4.4", "0.4.5"}:
+        for record, deviation in zip(fixture[2:4], [1.0, -1.0]):
+            record["result"]["state"].update(
+                lateral_deviation_ft=deviation, lateral_velocity_m_s=-0.2,
+                heading_deg=-2.0, correction_triggered=True,
+            )
     class Simulator:
         def begin_run(self,*args,configuration,**kwargs):
             self.records=[];self.configuration=configuration
@@ -136,12 +150,24 @@ def test_full_correction_run_uses_own_contract_action_and_evaluator(tmp_path,mon
     service=RunService(jobs=JobStore(tmp_path/"jobs.db"),scenes=SceneRegistry(),prompts=PromptStore(tmp_path/"prompts.json"),
         compiler=PromptCompiler(),simulator=sim,dify=SimpleNamespace(run_agent=decide),evaluator=RunEvaluator(),
         executor=Executor(),execution_lock=threading.Lock())
-    queued=service.start("ground_direction","0.4.0",parameters=P)
+    queued=service.start("ground_direction",version,parameters=P)
     job=service.jobs.get(queued["id"])
     assert job["status"]=="succeeded" and job["result"]["evaluation"]["test_point"]=="2-4"
     assert sim.configuration["correction_protocol"] and job["result"]["parameters"]==P
     assert len(calls)==job["result"]["dify"]["model_calls"]==4
     assert "50ft" in calls[0]["scene_prompt"]
+    hints_present = '"projected_heading_error_deg": 8.0' in calls[0]["query"]
+    assert hints_present == (version in {"0.4.2", "0.4.3", "0.4.4", "0.4.5"})
+    observed = [json.loads(call["query"].split("最新真实状态：")[1].split("。")[0]) for call in calls]
+    if version == "0.4.3":
+        assert observed[0]["suggested_brake_side"] == "release"
+        for observation in observed[2:4]:
+            assert observation["reference_heading_deg"] == 0
+            assert observation["suggested_brake_side"] == "right"
+    if version in {"0.4.4", "0.4.5"}:
+        assert observed[0]["suggested_brake_magnitude"] == 0
+        assert [o["suggested_brake_side"] for o in observed[2:4]] == ["right", "right"]
+        assert [o["suggested_brake_magnitude"] for o in observed[2:4]] == [0.791, 0.8]
     with pytest.raises(ValueError):service.start("ground_direction","0.3.0",parameters=P)
 
 

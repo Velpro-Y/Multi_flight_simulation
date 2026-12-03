@@ -52,7 +52,7 @@ def evaluate_correction(scene, records, version, prompt_hash, runtime_context=No
         "state_continuity": continuous and bool(steps),
         "state_safe": bool(sims) and all(s.get("safe") and s.get("on_ground") for s in sims),
         "recovered_within_30ft": finite_within("lateral_deviation_ft",30),
-        "stable_recovery": final.get("stable_duration_s",0)>=1 and finite_within("heading_deg",3)
+        "stable_recovery": final.get("stable_duration_s",0)>=p.stable_hold_time_s and finite_within("heading_deg",3)
             and finite_within("yaw_rate_deg_s",1) and finite_within("lateral_velocity_m_s",.75),
         "completed": bool(final.get("complete") and steps[-1]["result"].get("done"))
             and final.get("time_s",float("inf"))<=p.max_simulation_time_s+1e-6,
@@ -66,9 +66,9 @@ def evaluate_correction(scene, records, version, prompt_hash, runtime_context=No
             "failure_labels":[k.upper() for k,v in gates.items() if not v],
             "document_core_indicators":{**core,"passed":all(core.values())},
             "engineering_stability":{"heading_tolerance_deg":3,"yaw_rate_tolerance_deg_s":1,
-                "lateral_velocity_tolerance_m_s":.75,"hold_time_s":1,"passed":gates["stable_recovery"]},
+                "lateral_velocity_tolerance_m_s":.75,"hold_time_s":p.stable_hold_time_s,"passed":gates["stable_recovery"]},
             "metrics":{"steps":len(steps),"score":100*sum(gates.values())/len(gates),
                        "time_s":final.get("time_s"),"final_deviation_ft":final.get("lateral_deviation_ft"),
                        "peak_abs_deviation_ft":max((s.get("max_abs_deviation_ft",0) for s in sims),default=0),
                        "final_speed_kn":final.get("speed_kn"),"stable_duration_s":final.get("stable_duration_s")},
-            "scope":"原生6DOF模型的试验点2-4功能映射：100kn，50ft触发，30ft回收并稳定1s；非原大型机重量重心验收"}
+            "scope":f"试验点2-4原生6DOF功能验证，100 kn，超过50 ft触发，回到30 ft内并稳定保持{p.stable_hold_time_s:g}秒"}
